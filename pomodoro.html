@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟 - Pomodoro Timer</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --surface: #16213e;
+    --work: #e94560;
+    --break-green: #4ecca3;
+    --text: #eee;
+    --muted: #888;
+    --ring-bg: #2a2a4a;
+    --kbd-border: #333;
+  }
+
+  [data-theme="light"] {
+    --bg: #f5f0eb;
+    --surface: #ffffff;
+    --work: #e53935;
+    --break-green: #43a047;
+    --text: #2c2c2c;
+    --muted: #999;
+    --ring-bg: #e8e0d8;
+    --kbd-border: #d0d0d0;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .container {
+    text-align: center;
+    padding: 40px 32px;
+    max-width: 420px;
+    width: 100%;
+    position: relative;
+  }
+
+  .theme-toggle {
+    position: absolute;
+    top: 0;
+    right: 0;
+    background: var(--surface);
+    border: 1px solid var(--kbd-border);
+    border-radius: 8px;
+    padding: 6px;
+    cursor: pointer;
+    color: var(--muted);
+    line-height: 0;
+    transition: all 0.2s;
+  }
+
+  .theme-toggle:hover {
+    color: var(--text);
+    border-color: var(--muted);
+  }
+
+  h1 {
+    font-size: 1.4rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    margin-bottom: 8px;
+    color: var(--muted);
+  }
+
+  .mode-tabs {
+    display: flex;
+    gap: 6px;
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 4px;
+    margin-bottom: 32px;
+  }
+
+  .mode-tab {
+    flex: 1;
+    padding: 10px 8px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.82rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .mode-tab.active {
+    background: var(--work);
+    color: #fff;
+  }
+
+  .timer-ring-wrapper {
+    position: relative;
+    width: 280px;
+    height: 280px;
+    margin: 0 auto 32px;
+  }
+
+  .timer-ring {
+    transform: rotate(-90deg);
+    width: 100%;
+    height: 100%;
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: var(--ring-bg);
+    stroke-width: 6;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: var(--work);
+    stroke-width: 6;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.3s linear;
+  }
+
+  .ring-progress.break-mode {
+    stroke: var(--break-green);
+  }
+
+  .timer-display {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .time {
+    font-size: 4.2rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    line-height: 1;
+  }
+
+  .time-label {
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-top: 8px;
+    letter-spacing: 0.05em;
+  }
+
+  .controls {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-bottom: 28px;
+  }
+
+  .btn {
+    padding: 12px 28px;
+    border: none;
+    border-radius: 10px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.03em;
+  }
+
+  .btn:active { transform: scale(0.96); }
+
+  .btn-start {
+    background: var(--work);
+    color: #fff;
+    min-width: 120px;
+  }
+
+  .btn-start:hover { filter: brightness(1.1); }
+  .btn-start.paused { background: var(--break-green); }
+
+  .btn-reset {
+    background: var(--surface);
+    color: var(--muted);
+  }
+
+  .btn-reset:hover { color: var(--text); }
+
+  .session-dots {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+  }
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ring-bg);
+    transition: all 0.3s;
+  }
+
+  .dot.done { background: var(--work); }
+  .dot.break-done { background: var(--break-green); }
+
+  .footer {
+    margin-top: 24px;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  .footer kbd {
+    background: var(--surface);
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 0.7rem;
+    border: 1px solid var(--kbd-border);
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <button class="theme-toggle" id="themeToggle" title="切换深色/浅色主题" onclick="toggleTheme()">
+    <svg id="themeIconSun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+    </svg>
+    <svg id="themeIconMoon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+    </svg>
+  </button>
+
+  <h1>番茄钟</h1>
+
+  <div class="mode-tabs">
+    <button class="mode-tab active" data-mode="work">工作 25 分钟</button>
+    <button class="mode-tab" data-mode="shortBreak">短休息 5 分钟</button>
+    <button class="mode-tab" data-mode="longBreak">长休息 15 分钟</button>
+  </div>
+
+  <div class="timer-ring-wrapper">
+    <svg class="timer-ring" viewBox="0 0 280 280">
+      <circle class="ring-bg" cx="140" cy="140" r="130"/>
+      <circle class="ring-progress" id="ring" cx="140" cy="140" r="130"
+              stroke-dasharray="816.8" stroke-dashoffset="0"/>
+    </svg>
+    <div class="timer-display">
+      <div class="time" id="timeDisplay">25:00</div>
+      <div class="time-label" id="timeLabel">专注工作</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-start" id="btnStart" onclick="toggleTimer()">开始</button>
+    <button class="btn btn-reset" id="btnReset" onclick="resetTimer()">重置</button>
+  </div>
+
+  <div class="session-dots" id="sessionDots">
+    <div class="dot"></div>
+    <div class="dot"></div>
+    <div class="dot"></div>
+    <div class="dot"></div>
+  </div>
+
+  <div class="footer">按 <kbd>空格</kbd> 开始 / 暂停</div>
+</div>
+
+<audio id="alarm" preload="auto"></audio>
+
+<script>
+const RING_CIRCUMFERENCE = 2 * Math.PI * 130; // ~816.8
+
+const MODES = {
+  work: { label: '工作', minutes: 25, labelText: '专注工作' },
+  shortBreak: { label: '短休息', minutes: 5, labelText: '休息一下' },
+  longBreak: { label: '长休息', minutes: 15, labelText: '好好休息' },
+};
+
+let currentMode = 'work';
+let totalSeconds = MODES.work.minutes * 60;
+let remaining = totalSeconds;
+let intervalId = null;
+let running = false;
+let sessionsCompleted = 0;
+
+const ring = document.getElementById('ring');
+const timeDisplay = document.getElementById('timeDisplay');
+const timeLabel = document.getElementById('timeLabel');
+const btnStart = document.getElementById('btnStart');
+const tabButtons = document.querySelectorAll('.mode-tab');
+const sessionDots = document.getElementById('sessionDots');
+const alarmAudio = document.getElementById('alarm');
+
+// Generate a simple alarm sound as a WAV blob
+function generateAlarmSound() {
+  const sampleRate = 44100;
+  const duration = 0.6;
+  const numSamples = Math.floor(sampleRate * duration);
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
+
+  function writeStr(off, str) {
+    for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+  }
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples * 2, true);
+
+  for (let i = 0; i < numSamples; i++) {
+    const t = i / sampleRate;
+    const freq = 880;
+    const envelope = 1 - (i / numSamples);
+    const sample = Math.sin(2 * Math.PI * freq * t) * envelope * 0.4;
+    view.setInt16(44 + i * 2, Math.floor(sample * 32767), true);
+  }
+
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+alarmAudio.src = URL.createObjectURL(generateAlarmSound());
+
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+function updateDisplay() {
+  timeDisplay.textContent = formatTime(remaining);
+  const progress = (totalSeconds - remaining) / totalSeconds;
+  ring.style.strokeDashoffset = RING_CIRCUMFERENCE * progress;
+
+  if (remaining <= 60 && running) {
+    timeDisplay.style.color = getComputedStyle(document.documentElement).getPropertyValue('--work').trim();
+  } else {
+    timeDisplay.style.color = '';
+  }
+}
+
+function updateRingColors() {
+  const style = getComputedStyle(document.documentElement);
+  if (currentMode === 'work') {
+    ring.style.stroke = style.getPropertyValue('--work').trim();
+  } else {
+    ring.style.stroke = style.getPropertyValue('--break-green').trim();
+  }
+}
+
+function updateRingMode() {
+  if (currentMode === 'work') {
+    ring.classList.remove('break-mode');
+  } else {
+    ring.classList.add('break-mode');
+  }
+  updateRingColors();
+}
+
+function switchMode(mode) {
+  if (running) pauseTimer();
+  currentMode = mode;
+  totalSeconds = MODES[mode].minutes * 60;
+  remaining = totalSeconds;
+  timeLabel.textContent = MODES[mode].labelText;
+  updateRingMode();
+  updateDisplay();
+  updateTabs();
+  btnStart.textContent = '开始';
+  btnStart.classList.remove('paused');
+  timeDisplay.style.color = '';
+}
+
+function updateTabs() {
+  tabButtons.forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === currentMode);
+  });
+}
+
+function updateDots() {
+  const dots = sessionDots.querySelectorAll('.dot');
+  dots.forEach((dot, i) => {
+    dot.classList.remove('done', 'break-done');
+    if (i < Math.floor(sessionsCompleted / 2)) {
+      dot.classList.add('done');
+    }
+  });
+  // Reset dots after 8 sessions (4 work + 4 break pairs = all dots filled)
+  if (sessionsCompleted >= 8) {
+    sessionsCompleted = 0;
+    dots.forEach(d => d.classList.remove('done', 'break-done'));
+  }
+}
+
+function playAlarm() {
+  alarmAudio.currentTime = 0;
+  alarmAudio.play().catch(() => {});
+  // Also play a second beep
+  setTimeout(() => {
+    alarmAudio.currentTime = 0;
+    alarmAudio.play().catch(() => {});
+  }, 300);
+}
+
+function sendNotification(title, body) {
+  if (Notification.permission === 'granted') {
+    new Notification(title, { body, icon: '🍅' });
+  }
+}
+
+function finishSession() {
+  clearInterval(intervalId);
+  intervalId = null;
+  running = false;
+  playAlarm();
+
+  if (currentMode === 'work') {
+    sessionsCompleted++;
+    updateDots();
+    sendNotification('番茄钟完成！', '干得好，休息一下吧 🎉');
+  } else {
+    sendNotification('休息结束！', '准备开始下一个番茄吧 💪');
+  }
+
+  btnStart.textContent = '开始';
+  btnStart.classList.remove('paused');
+  timeDisplay.style.color = '';
+}
+
+function tick() {
+  if (remaining <= 0) {
+    finishSession();
+    return;
+  }
+  remaining--;
+  updateDisplay();
+}
+
+function startTimer() {
+  if (remaining <= 0) {
+    remaining = totalSeconds;
+    updateDisplay();
+  }
+  running = true;
+  intervalId = setInterval(tick, 1000);
+  btnStart.textContent = '暂停';
+  btnStart.classList.add('paused');
+}
+
+function pauseTimer() {
+  running = false;
+  clearInterval(intervalId);
+  intervalId = null;
+  btnStart.textContent = '开始';
+  btnStart.classList.remove('paused');
+}
+
+function toggleTimer() {
+  if (running) {
+    pauseTimer();
+  } else {
+    startTimer();
+  }
+}
+
+function resetTimer() {
+  pauseTimer();
+  remaining = totalSeconds;
+  updateDisplay();
+  timeDisplay.style.color = '';
+}
+
+// Event listeners
+tabButtons.forEach(btn => {
+  btn.addEventListener('click', () => switchMode(btn.dataset.mode));
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && e.target === document.body) {
+    e.preventDefault();
+    toggleTimer();
+  }
+});
+
+// Theme management
+function getTheme() {
+  const saved = localStorage.getItem('pomodoro-theme');
+  if (saved) return saved;
+  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+
+function applyTheme(theme) {
+  const sunIcon = document.getElementById('themeIconSun');
+  const moonIcon = document.getElementById('themeIconMoon');
+  if (theme === 'light') {
+    document.documentElement.setAttribute('data-theme', 'light');
+    sunIcon.style.display = 'none';
+    moonIcon.style.display = '';
+  } else {
+    document.documentElement.removeAttribute('data-theme');
+    sunIcon.style.display = '';
+    moonIcon.style.display = 'none';
+  }
+}
+
+function toggleTheme() {
+  const current = document.documentElement.hasAttribute('data-theme') ? 'light' : 'dark';
+  const next = current === 'light' ? 'dark' : 'light';
+  localStorage.setItem('pomodoro-theme', next);
+  applyTheme(next);
+  updateRingColors();
+  // Update time display if in last-60s warning state
+  if (remaining <= 60 && running && currentMode === 'work') {
+    timeDisplay.style.color = getComputedStyle(document.documentElement).getPropertyValue('--work').trim();
+  }
+}
+
+// Listen for system theme changes
+window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => {
+  if (!localStorage.getItem('pomodoro-theme')) {
+    applyTheme(e.matches ? 'light' : 'dark');
+    updateRingColors();
+  }
+});
+
+// Request notification permission
+if (Notification.permission === 'default') {
+  Notification.requestPermission();
+}
+
+// Initialize
+applyTheme(getTheme());
+ring.style.strokeDasharray = RING_CIRCUMFERENCE;
+ring.style.strokeDashoffset = '0';
+updateDisplay();
+updateRingColors();
+</script>
+</body>
+</html>
